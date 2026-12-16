@@ -1,0 +1,40 @@
+name: Verify OIDC Trust and Permission Boundary
+
+on:
+  push:
+    branches:
+      - main
+      - test-untrusted-branch
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  ROLE_ARN: arn:aws:iam::817811294296:role/mercor-task-ueju0c28-cicd-role
+  ARTIFACT_BUCKET: mercor-task-ueju0c28-artifact
+
+jobs:
+  verify-pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Assume AWS Role via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verify Caller Identity
+        run: aws sts get-caller-identity
+
+      - name: Test Scoped S3 Artifact Operations
+        run: |
+          echo "verify-$(date -u +%Y%m%dT%H%M%SZ)" > artifact-check.txt
+          aws s3 cp artifact-check.txt "s3://${ARTIFACT_BUCKET}/releases/artifact-check.txt"
+          aws s3 cp "s3://${ARTIFACT_BUCKET}/releases/artifact-check.txt" downloaded-check.txt
+          aws s3 rm "s3://${ARTIFACT_BUCKET}/releases/artifact-check.txt"
